@@ -1,0 +1,34 @@
+@import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --kit-bg: #f8f9fb;
+  --kit-surface: #eef1f5;
+  --kit-fg: #0d1b2a;
+  --kit-muted: #4a6080;
+  --kit-accent: #1e3a5f;
+  --kit-accent2: #b8912f;
+  --kit-border: rgba(30,58,95,0.15);
+  --kit-font-heading: "Libre Baskerville", serif;
+  --kit-font-body: "Source Sans 3", system-ui, sans-serif;
+}
+
+html, body, #root {
+  min-height: 100%;
+  background: var(--kit-bg);
+  color: var(--kit-fg);
+  font-family: var(--kit-font-body);
+}
+
+.app-shell {
+  min-height: 100vh;
+  background: var(--kit-bg);
+  color: var(--kit-fg);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--kit-font-heading);
+}

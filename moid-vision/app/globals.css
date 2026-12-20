@@ -1,0 +1,416 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #050505;
+  --ink: #ece6da;
+  --ink-2: #9a958c;
+  --ink-3: #5c5852;
+  --warm: #f3dcb0;
+  --hair: rgba(236, 230, 218, 0.14);
+
+  --fs-title: clamp(2.75rem, 1.5rem + 3.6vw, 5rem);
+  --fs-body: clamp(0.75rem, 0.7rem + 0.22vw, 0.875rem);
+  --fs-meta: clamp(0.625rem, 0.6rem + 0.12vw, 0.6875rem);
+}
+
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--warm);
+  color: #050505;
+}
+
+/* film grain over everything, very quiet on black */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 70;
+  opacity: 0.06;
+  mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+.meta {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--fs-meta);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.body-copy {
+  text-shadow: 0 0 14px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 0.8);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--fs-body);
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.title {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 300;
+  font-size: var(--fs-title);
+  line-height: 0.92;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.rule {
+  display: block;
+  width: 22px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+/* underline CTA with travelling arrow */
+.cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-bottom: 0.55rem;
+  color: var(--ink);
+}
+.cta::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--ink);
+  opacity: 0.35;
+  transform-origin: left;
+  transition: opacity 0.4s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+.cta:hover::after {
+  opacity: 0.9;
+}
+.cta .arrow {
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+.cta:hover .arrow {
+  transform: translateX(6px);
+}
+
+.link-quiet {
+  color: var(--ink-2);
+  transition: color 0.3s ease;
+}
+.link-quiet:hover,
+.link-quiet:focus-visible {
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 1px solid var(--warm);
+  outline-offset: 4px;
+}
+
+/* constellation labels are rendered by drei <Html>; keep them crisp */
+.star-label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--fs-meta);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 4px;
+  transition: color 0.3s ease, letter-spacing 0.5s ease;
+}
+.star-label:hover {
+  color: var(--warm);
+  letter-spacing: 0.24em;
+}
+
+/* The scrolling <main> covers the fixed WebGL canvas. With a mouse, let pointer
+   events fall through to the canvas (bodies, moons, star labels); every real
+   control inside main opts back in with pointer-events:auto. Touch keeps the
+   default so finger-scrolling never lands on the canvas. */
+@media (hover: hover) and (pointer: fine) {
+  main {
+    pointer-events: none;
+  }
+}
+
+/* Lab moon labels (drei <Html>), lit when the moon or its list row is hovered */
+.lab-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  user-select: none;
+  transition: opacity 0.35s ease;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  text-transform: uppercase;
+}
+.lab-label-name {
+  font-size: var(--fs-meta);
+  letter-spacing: 0.16em;
+  color: var(--ink);
+  transition: color 0.3s ease;
+}
+.lab-label-tag {
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+}
+.lab-label[data-on="1"] .lab-label-name {
+  color: var(--warm);
+}
+/* hover a moon: a live screenshot of the platform rises above it */
+.lab-shot {
+  width: 220px;
+  height: auto;
+  margin-bottom: 8px;
+  border: 1px solid rgba(236, 230, 218, 0.18);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  transition: opacity 0.35s ease, transform 0.5s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+.lab-label[data-on="1"] .lab-shot {
+  opacity: 1;
+  transform: none;
+}
+.star-label-out {
+  color: var(--ink-3);
+  transition: color 0.3s ease;
+}
+.star-label:hover .star-label-out {
+  color: var(--warm);
+}
+
+@keyframes featureIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── hero reticle ─────────────────────────────────────────── */
+.hud-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hud-draw 1.8s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+.hud-fade {
+  opacity: 0;
+  animation: hud-fade 1.2s ease forwards;
+}
+@keyframes hud-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hud-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+.hero-word {
+  font-family: var(--font-wordmark), var(--font-display), Georgia, serif;
+  font-weight: 400;
+  font-size: 17.5cqw;
+  line-height: 0.9;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin-right: -0.02em; /* keep the tracked word optically centred */
+  white-space: nowrap;
+  color: #e8dfcf;
+  background: linear-gradient(180deg, #efe7d9 0%, #e6dccb 55%, #cfc3ae 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* asteroid: barely-there float; debris: slow independent drift */
+.hero-float {
+  animation: hero-float 18s ease-in-out infinite alternate;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.85));
+}
+@keyframes hero-float {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(0, -1.6%, 0) rotate(1.4deg);
+  }
+}
+.hero-drift {
+  animation: hero-drift 26s ease-in-out infinite alternate;
+  transform: rotate(var(--r, 0deg));
+}
+@keyframes hero-drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(var(--r, 0deg));
+  }
+  100% {
+    transform: translate3d(6%, -8%, 0) rotate(calc(var(--r, 0deg) + 9deg));
+  }
+}
+
+/* planetary horizon: soft top edge, sinks into the page black */
+.hero-horizon {
+  object-position: 38% top;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+.hud-callout {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: clamp(0.5625rem, 0.45rem + 0.42vw, 0.8125rem);
+  line-height: 1.45;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: color 0.3s ease;
+}
+.hud-callout:hover,
+.hud-callout:focus-visible {
+  color: var(--warm);
+}
+
+@keyframes cue {
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(-50%, 8px);
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* looping drifts would strobe at near-zero duration: switch them off */
+  .hero-float,
+  .hero-drift {
+    animation: none !important;
+  }
+  * {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* titles fill in with a gradient sweep as their section arrives (--k from useFlight) */
+.title-grad {
+  background-image: linear-gradient(
+    100deg,
+    var(--ink) 0%,
+    var(--ink) calc(var(--k, 1) * 100%),
+    rgba(236, 230, 218, 0.16) calc(var(--k, 1) * 100% + 28%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-grad {
+    background-image: none;
+    -webkit-text-fill-color: var(--ink);
+    color: var(--ink);
+  }
+}
+
+/* finale meteor shower: bright head at the left end, tail fading up and to the right */
+.meteor {
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(to left, rgba(255, 236, 205, 0) 0%, rgba(255, 232, 196, 0.55) 55%, rgba(255, 246, 228, 1) 100%);
+  box-shadow: 0 0 6px 1px rgba(255, 226, 180, 0.45);
+  opacity: 0;
+  transform-origin: left center;
+  animation-name: meteor-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.1, 0.6, 1);
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+@keyframes meteor-fall {
+  0% {
+    opacity: 0;
+    transform: rotate(-31deg) translateX(0);
+  }
+  2% {
+    opacity: var(--b, 1);
+  }
+  14% {
+    opacity: var(--b, 1);
+  }
+  18%,
+  100% {
+    opacity: 0;
+    transform: rotate(-31deg) translateX(var(--travel, -700px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meteor {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* ── the browser scrollbar, styled to match the flight deck ─────────────── */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 230, 218, 0.28) transparent;
+}
+html.is-scrolling {
+  scrollbar-color: rgba(243, 220, 176, 0.85) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  background: transparent;
+}
+::-webkit-scrollbar-track {
+  background: linear-gradient(to bottom, transparent, rgba(236, 230, 218, 0.04), transparent);
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-image: linear-gradient(to bottom, rgba(236, 230, 218, 0.14), rgba(243, 220, 176, 0.42), rgba(236, 230, 218, 0.14));
+  transition: background-color 0.4s ease;
+}
+html.is-scrolling ::-webkit-scrollbar-thumb {
+  background-image: linear-gradient(to bottom, rgba(243, 220, 176, 0.55), rgba(255, 240, 210, 1), rgba(243, 220, 176, 0.55));
+  box-shadow: 0 0 10px rgba(243, 220, 176, 0.6);
+}
+::-webkit-scrollbar-thumb:hover {
+  background-image: linear-gradient(to bottom, rgba(243, 220, 176, 0.7), rgba(255, 244, 222, 1), rgba(243, 220, 176, 0.7));
+}

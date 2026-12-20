@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python scripts/patch2.py)",
+      "Bash(timeout 120 node grid.cjs n2grid.png 3 n2-00.png n2-01.png n2-02.png n2-03.png n2-04.png n2-05.png n2-06.png)",
+      "PowerShell($c = Get-NetTCPConnection -LocalPort 3011 -State Listen -ErrorAction SilentlyContinue; if \\($c\\) { Stop-Process -Id $c.OwningProcess -Force -Confirm:$false }; Set-Location \"c:\\\\Users\\\\moida\\\\OneDrive\\\\CloveCI\\\\moid-vision\"; npm run build 2>&1 | Select-Object -Last 14; $log = \"C:\\\\Users\\\\moida\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c7ed6f3ed27aa777\\\\c07a0e1c-6976-49c7-b2af-ce17416e577b\\\\scratchpad\\\\dev3011.log\"; Start-Process -FilePath \"cmd.exe\" -ArgumentList \"/c npx next dev -p 3011 > `\"$log`\" 2>&1\" -WorkingDirectory \"c:\\\\Users\\\\moida\\\\OneDrive\\\\CloveCI\\\\moid-vision\" -WindowStyle Hidden | Out-Null; for \\($i=0; $i -lt 40; $i++\\) { try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 http://localhost:3011/; \"dev status $\\($r.StatusCode\\)\"; break } catch { Start-Sleep 2 } })",
+      "Bash(grep -n \"^export const sections\\\\|^/\\\\*\\\\* Hero copy\\\\|^/\\\\*\\\\* 02: the map\\\\|^export const sectionIndex\" content/site.ts)",
+      "Bash(python scripts/patch6.py)",
+      "Bash(python scripts/patch7.py)",
+      "Bash(python scripts/patch8.py)",
+      "Bash(timeout 280 node star2.cjs)"
+    ]
+  }
+}

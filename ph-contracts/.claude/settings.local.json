@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ruff --version)",
+      "Bash(ruff check *)",
+      "Bash(python -c \"import numpy, psycopg2; print\\(numpy.__version__, psycopg2.__version__\\)\")",
+      "Bash(py -3.11 -)",
+      "Bash(py -3.11 src/analyze_e4.py results)"
+    ]
+  }
+}

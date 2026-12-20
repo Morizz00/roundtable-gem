@@ -1,0 +1,316 @@
+<!doctype html>
+<!--
+  Offline generator for the hero's static images (asteroid, fragments, horizon).
+  Pure 2D canvas + per-pixel shading: no 3D engine. Open this file in Chrome and
+  call  await bake.all()  in the console, or run scripts/hero-assets/bake.cjs.
+  Output is written to public/hero/*.webp by the runner.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>hero asset generator</title>
+  </head>
+  <body style="margin: 0; background: #222">
+    <script>
+      /* ── deterministic noise ─────────────────────────────────────────── */
+      function mulberry(a) {
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function makeNoise(seed) {
+        const r = mulberry(seed * 7919 + 13);
+        const p = [...Array(256).keys()];
+        for (let i = 255; i > 0; i--) {
+          const j = (r() * (i + 1)) | 0;
+          [p[i], p[j]] = [p[j], p[i]];
+        }
+        const P = new Uint16Array(512);
+        for (let i = 0; i < 512; i++) P[i] = p[i & 255];
+        const V = new Float32Array(256);
+        for (let i = 0; i < 256; i++) V[i] = r();
+        const fade = (t) => t * t * (3 - 2 * t);
+        function n2(x, y) {
+          const xi = Math.floor(x), yi = Math.floor(y);
+          const xf = x - xi, yf = y - yi;
+          const X = xi & 255, Y = yi & 255;
+          const a = V[P[P[X] + Y]], b = V[P[P[X + 1] + Y]];
+          const c = V[P[P[X] + Y + 1]], d = V[P[P[X + 1] + Y + 1]];
+          const u = fade(xf), v = fade(yf);
+          return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+        }
+        function fbm(x, y, o = 5) {
+          let s = 0, amp = 0.5, f = 1, n = 0;
+          for (let i = 0; i < o; i++) {
+            s += amp * n2(x * f + i * 17.1, y * f - i * 9.3);
+            n += amp;
+            amp *= 0.5;
+            f *= 2.03;
+          }
+          return s / n;
+        }
+        return { n2, fbm };
+      }
+      const srgb = (c) => {
+        c = Math.max(0, Math.min(1, c));
+        return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+      };
+      const norm3 = (x, y, z) => {
+        const l = Math.hypot(x, y, z) || 1;
+        return [x / l, y / l, z / l];
+      };
+
+      /* ── asteroid: silhouette + fractured facets + back rim light ─────── */
+      const asteroid = (opts) => shade(rockGeom(opts));
+
+      /**
+       * Spin sheet: the same rock relit for `frames` turns of the light. The page
+       * shows frame k rotated by +k·step, which puts the light back where it
+       * belongs, so the rock appears to turn under a fixed sun.
+       */
+      function spinSheet(opts, frames = 24, cell = 560, cols = 6) {
+        const g = rockGeom(opts);
+        const rows = Math.ceil(frames / cols);
+        const cv = document.createElement("canvas");
+        cv.width = cols * cell;
+        cv.height = rows * cell;
+        const ctx = cv.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        for (let k = 0; k < frames; k++) {
+          const f = shade(g, (-k / frames) * Math.PI * 2);
+          ctx.drawImage(f, (k % cols) * cell, Math.floor(k / cols) * cell, cell, cell);
+        }
+        return cv;
+      }
+
+      function rockGeom({
+        size = 1000,
+        seed = 1,
+        cells = 36,
+        cuts = 5,
+        elong = 0.3,
+        angle = -0.4,
+        lumpy = 0.24,
+        crack = 0.55,
+        tilt = 0.5,
+        rim = 1,
+        fill = 1,
+      } = {}) {
+        const S = size, r = mulberry(seed * 9973 + 7), N = makeNoise(seed);
+        const cx = S / 2, cy = S / 2, R0 = S * 0.29;
+        const ca = Math.cos(angle), sa = Math.sin(angle);
+        const A = R0 * (1 + elong), B = R0 * (1 - elong * 0.35);
+
+        const cutList = [];
+        for (let i = 0; i < cuts; i++) {
+          const a = (i / cuts) * Math.PI * 2 + r() * 1.1;
+          cutList.push({ nx: Math.cos(a), ny: Math.sin(a), d: (0.6 + r() * 0.32) * (Math.abs(Math.cos(a)) * A + Math.abs(Math.sin(a)) * B) * 0.92 });
+        }
+        const sd = (x, y) => {
+          const dx = x - cx, dy = y - cy;
+          const u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+          const th = Math.atan2(v, u), rad = Math.hypot(u, v);
+          const ct = Math.cos(th), st = Math.sin(th);
+          let rr = (A * B) / Math.hypot(B * ct, A * st);
+          rr *= 1 + lumpy * (N.fbm(ct * 1.3 + 5, st * 1.3 + 5, 4) - 0.5) * 2;
+          rr *= 1 + 0.07 * (N.fbm(ct * 4 + 9, st * 4 + 2, 4) - 0.5) * 2;
+          let d = rr - rad;
+          for (const c of cutList) d = Math.min(d, c.d - (u * c.nx + v * c.ny));
+          lastQ = rad / rr; // 0 at the core, 1 on the (lumpy) outline
+          return d;
+        };
+        let lastQ = 0;
+
+        // 1) smooth dome over the silhouette (rounded towards the edges)
+        const Dm = new Float32Array(S * S), D = new Float32Array(S * S);
+        const Rin = R0 * 0.32, Hmax = R0 * 0.9;
+        for (let y = 0; y < S; y++)
+          for (let x = 0; x < S; x++) {
+            const k = y * S + x, d = sd(x, y);
+            D[k] = d;
+            // rounded body everywhere, plus a quick roll-off along fracture cuts
+            const q = Math.min(1, lastQ);
+            const body = Math.sqrt(Math.max(0, 1 - q * q)) * Hmax;
+            const t = Math.max(0, Math.min(1, d / Rin));
+            Dm[k] = Math.min(body, Math.sqrt(1 - (1 - t) * (1 - t)) * Hmax);
+          }
+
+        // 2) facets: the rock surface is the lower envelope of planes that are
+        //    (roughly) tangent to the dome, so faces are flat and creases sharp
+        const planes = [];
+        let tries = 0;
+        while (planes.length < cells && tries++ < cells * 50) {
+          const x = (r() * S) | 0, y = (r() * S) | 0, k = y * S + x;
+          if (D[k] < 2 || x < 2 || y < 2 || x > S - 3 || y > S - 3) continue;
+          const gx = (Dm[k + 1] - Dm[k - 1]) * 0.5 + (r() - 0.5) * tilt;
+          const gy = (Dm[k + S] - Dm[k - S]) * 0.5 + (r() - 0.5) * tilt;
+          planes.push({ x, y, h: Dm[k] + R0 * 0.02, gx, gy, alb: (r() - 0.5) * 0.06 });
+        }
+
+        const Hh = new Float32Array(S * S), CR = new Float32Array(S * S), AL = new Float32Array(S * S);
+        for (let y = 0; y < S; y++)
+          for (let x = 0; x < S; x++) {
+            const k = y * S + x;
+            if (D[k] < -2) continue;
+            let m1 = 1e9, m2 = 1e9, i1 = 0, i2 = 0;
+            for (let i = 0; i < planes.length; i++) {
+              const p = planes[i];
+              const v = p.h + (x - p.x) * p.gx + (y - p.y) * p.gy;
+              if (v < m1) { m2 = m1; i2 = i1; m1 = v; i1 = i; }
+              else if (v < m2) { m2 = v; i2 = i; }
+            }
+            let h = Math.min(m1, Dm[k] + R0 * 0.1);
+            h += (N.fbm(x * 0.014, y * 0.014, 4) - 0.5) * R0 * 0.05;
+            h += (N.fbm(x * 0.07 + 40, y * 0.07, 3) - 0.5) * R0 * 0.012;
+            // a few creases open up into dark fractures
+            const pair = ((Math.min(i1, i2) * 73856093) ^ (Math.max(i1, i2) * 19349663)) >>> 0;
+            const cr = (pair % 1000) / 1000 < crack ? Math.exp(-(m2 - m1) / 1.6) : 0;
+            Hh[k] = h - cr * 2.5;
+            CR[k] = cr;
+            AL[k] = 0.1 + 0.09 * N.fbm(x * 0.006 + 3, y * 0.006, 4) + planes[i1].alb + 0.03 * (N.n2(x * 0.45, y * 0.45) - 0.5);
+          }
+
+        return { S, D, Hh, CR, AL, rim, fill };
+      }
+
+      /** light a baked rock; `turn` rotates the light in the image plane (radians, y-down) */
+      function shade({ S, D, Hh, CR, AL, rim, fill }, turn = 0) {
+        const rot = (v) => {
+          const c = Math.cos(turn), s = Math.sin(turn);
+          return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+        };
+        const L = rot(norm3(0.62, -0.56, -0.55)); // behind, upper right
+        const F = rot(norm3(-0.5, 0.2, 0.84)); // very faint front fill
+        const Lxy = Math.hypot(L[0], L[1]);
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = S;
+        const ctx = cv.getContext("2d");
+        const img = ctx.createImageData(S, S);
+        for (let y = 1; y < S - 1; y++) {
+          for (let x = 1; x < S - 1; x++) {
+            const k = y * S + x, d = D[k];
+            if (d < -1) continue;
+            const gx = (Hh[k + 1] - Hh[k - 1]) * 0.5, gy = (Hh[k + S] - Hh[k - S]) * 0.5;
+            const n = norm3(-Math.max(-8, Math.min(8, gx)), -Math.max(-8, Math.min(8, gy)), 1);
+            const key = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
+            const fl = Math.max(0, n[0] * F[0] + n[1] * F[1] + n[2] * F[2]);
+            const facing = Math.max(0, (n[0] * L[0] + n[1] * L[1]) / (Math.hypot(n[0], n[1]) * Lxy + 1e-6));
+            const edge = Math.exp(-Math.max(0, d) / 3.5);
+            const alb = Math.max(0.03, AL[k]);
+            let lum = alb * (0.006 + 0.05 * fl * fill + 3.2 * Math.pow(key, 1.6));
+            lum += edge * facing * facing * facing * 0.5 * rim;
+            lum *= 1 - CR[k] * 0.85;
+            const a = Math.max(0, Math.min(1, d + 0.5));
+            img.data[k * 4] = srgb(lum * 1.0) * 255;
+            img.data[k * 4 + 1] = srgb(lum * 0.955) * 255;
+            img.data[k * 4 + 2] = srgb(lum * 0.9) * 255;
+            img.data[k * 4 + 3] = a * 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return cv;
+      }
+
+      /* ── planetary horizon strip ─────────────────────────────────────── */
+      function horizon({ W = 2400, H = 320, seed = 5 } = {}) {
+        const N = makeNoise(seed);
+        const R = W * 3.6, cx = -0.06 * W, top = 0.14 * H, cy = top + R;
+        // brightness of the lit limb along x (strongest right of centre)
+        const lit = (x) => {
+          const u = x / W;
+          const g = Math.exp(-((u - 0.7) ** 2) / 0.05);
+          return 0.12 + 0.88 * g;
+        };
+        const cv = document.createElement("canvas");
+        cv.width = W;
+        cv.height = H;
+        const ctx = cv.getContext("2d");
+
+        // atmosphere: soft glow above the limb (drawn first, body covers the inside)
+        const glow = (blur, width, alpha) => {
+          ctx.save();
+          ctx.filter = `blur(${blur}px)`;
+          const g = ctx.createLinearGradient(0, 0, W, 0);
+          for (let i = 0; i <= 20; i++) {
+            const x = (i / 20) * W;
+            g.addColorStop(i / 20, `rgba(238,218,182,${(alpha * lit(x)).toFixed(3)})`);
+          }
+          ctx.strokeStyle = g;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.arc(cx, cy, R, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3);
+          ctx.stroke();
+          ctx.restore();
+        };
+        glow(26, 30, 0.16);
+        glow(7, 8, 0.28);
+
+        // body
+        const body = document.createElement("canvas");
+        body.width = W;
+        body.height = H;
+        const bctx = body.getContext("2d");
+        const img = bctx.createImageData(W, H);
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const s = R - Math.hypot(x - cx, y - cy); // depth below the limb, px
+            if (s < -1) continue;
+            const k = (y * W + x) * 4;
+            const ds = Math.max(0, s);
+            // foreshortened texture: features squash towards the limb
+            const v = Math.sqrt(ds) * 0.55;
+            const t1 = N.fbm(x * 0.0065, v * 0.9, 5);
+            const t2 = N.fbm(x * 0.03 + 11, v * 3.2, 3);
+            const tex = 0.55 * t1 + 0.45 * t2;
+            const L = lit(x);
+            const crust = Math.exp(-ds / 5) * L;
+            const band = Math.exp(-ds / 34) * L;
+            let lum = 0.0025 + 0.009 * tex;
+            lum += band * (0.03 + 0.09 * tex * tex);
+            lum += crust * (0.35 + 0.4 * tex);
+            lum *= 1 - Math.min(1, ds / (H * 1.2)) * 0.6;
+            const a = Math.max(0, Math.min(1, s + 0.5));
+            img.data[k] = srgb(lum) * 255;
+            img.data[k + 1] = srgb(lum * 0.95) * 255;
+            img.data[k + 2] = srgb(lum * 0.88) * 255;
+            img.data[k + 3] = a * 255;
+          }
+        }
+        bctx.putImageData(img, 0, 0);
+        ctx.drawImage(body, 0, 0);
+        return cv;
+      }
+
+      const toWebp = (cv, q = 0.9) => cv.toDataURL("image/webp", q);
+
+      window.bake = {
+        asteroid,
+        spinSheet,
+        horizon,
+        all() {
+          const out = {};
+          const MAIN = { size: 1100, seed: 11, cells: 110, cuts: 2, elong: 0.42, angle: -1.0, lumpy: 0.34, tilt: 0.42, crack: 0.2 };
+          out["asteroid.webp"] = toWebp(asteroid(MAIN), 0.92);
+          out["asteroid-spin.webp"] = toWebp(spinSheet(MAIN, 24, 560, 6), 0.88);
+          const frags = [
+            { seed: 21, cells: 12, cuts: 3, elong: 0.2, angle: 0.4 },
+            { seed: 33, cells: 10, cuts: 2, elong: 0.42, angle: -0.6 },
+            { seed: 47, cells: 9, cuts: 3, elong: 0.15, angle: 1.2 },
+            { seed: 52, cells: 12, cuts: 2, elong: 0.3, angle: 2.0 },
+            { seed: 68, cells: 8, cuts: 3, elong: 0.5, angle: -1.4 },
+            { seed: 75, cells: 10, cuts: 3, elong: 0.25, angle: 0.9 },
+          ];
+          frags.forEach((f, i) => {
+            out[`frag-${i + 1}.webp`] = toWebp(asteroid({ size: 300, tilt: 0.6, lumpy: 0.32, crack: 0.15, ...f }), 0.9);
+          });
+          out["horizon.webp"] = toWebp(horizon({ W: 2400, H: 320, seed: 5 }), 0.88);
+          return out;
+        },
+      };
+    </script>
+  </body>
+</html>
